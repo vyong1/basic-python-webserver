@@ -69,11 +69,33 @@ def create_app(store):
 
     @app.get("/")
     @app.get("/index.html")
-    def index():
-        template = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
-        return render_template_string(
-            template, backend_port=request.environ["SERVER_PORT"]
-        )
+    def swagger_ui():
+        return render_template_string("""<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Items API - Swagger UI</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css">
+  </head>
+  <body>
+    <div id="swagger-ui"></div>
+    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
+    <script>
+      window.onload = function() {
+        SwaggerUIBundle({
+          url: "{{ url_for('openapi_spec') }}",
+          dom_id: "#swagger-ui"
+        });
+      };
+    </script>
+  </body>
+</html>""")
+
+    @app.get("/api.yml")
+    def openapi_spec():
+        spec = Path(__file__).with_name("api.yml").read_text(encoding="utf-8")
+        return Response(spec, mimetype="application/yaml")
 
     @app.get("/health")
     @app.get("/health/")

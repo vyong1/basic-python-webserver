@@ -53,23 +53,22 @@ class ItemsAPITest(unittest.TestCase):
         )
         self.assertEqual(self.request("GET", "/getItems/"), (200, b"[]"))
 
-    def test_api_index_is_served_at_root_and_index_path(self):
-        for path in ("/", "/index.html"):
+    def test_swagger_ui_is_served_at_root_index_and_docs_paths(self):
+        for path in ("/", "/index.html", "/docs", "/docs/"):
             status, body = self.request("GET", path)
             self.assertEqual(status, 200)
             self.assertIn(b"<!doctype html>", body)
-            for endpoint in (
-                b"GET /health",
-                b"GET /getItems/",
-                b"POST /putItem/",
-                b"PATCH /patchItem/",
-                b"DELETE /deleteItem/",
-            ):
-                self.assertIn(endpoint, body)
+            self.assertIn(b"Swagger UI", body)
+            self.assertIn(b'url: "/api.yml"', body)
 
-    def test_api_index_shows_the_backend_port(self):
-        response = self.client.get("/", base_url="http://localhost:8001")
-        self.assertIn(b"backend port: <code>8001</code>", response.data)
+    def test_swagger_ui_loads_the_openapi_spec(self):
+        response = self.client.get("/")
+        self.assertIn(b"swagger-ui-dist@5.17.14/swagger-ui.css", response.data)
+
+        response = self.client.get("/api.yml")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "application/yaml")
+        self.assertIn(b"openapi: 3.0.0", response.data)
 
     def test_health_check(self):
         for path in ("/health", "/health/", "/healthz"):
