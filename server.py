@@ -69,6 +69,8 @@ def create_app(store):
 
     @app.get("/")
     @app.get("/index.html")
+    @app.get("/docs")
+    @app.get("/docs/")
     def swagger_ui():
         return render_template_string("""<!doctype html>
 <html lang="en">
