@@ -1,9 +1,11 @@
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
 from server import DatabaseError, ItemStore, create_app
+from werkzeug.security import generate_password_hash
 
 
 class ItemsAPITest(unittest.TestCase):
@@ -11,19 +13,114 @@ class ItemsAPITest(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         store = ItemStore(Path(self.temp_dir.name) / "items.db")
         self.client = create_app(store).test_client()
+        response = self.client.post(
+            "/signup",
+            json={"username": "test-user", "pw": "correct horse"},
+        )
+        self.assertEqual(response.status_code, 201)
+        self.token = json.loads(response.data)["token"]
 
     def tearDown(self):
         self.temp_dir.cleanup()
 
-    def request(self, method, path, item=None):
+    def request(self, method, path, item=None, authenticated=True):
         data = None if item is None else json.dumps(item).encode("utf-8")
         response = self.client.open(
             path,
             data=data,
             method=method,
             content_type="application/json" if data is not None else None,
+            headers={"Authorization": "Bearer " + self.token}
+            if authenticated
+            else None,
         )
         return response.status_code, response.data
+
+    def test_signup_login_and_duplicate_account(self):
+        response = self.client.post(
+            "/signup",
+            json={"username": "alice", "pw": "secret"},
+        )
+        self.assertEqual(response.status_code, 201)
+        signup_token = json.loads(response.data)
+        self.assertEqual(signup_token["token_type"], "Bearer")
+        self.assertEqual(signup_token["expires_in"], 86400)
+
+        response = self.client.post(
+            "/signup",
+            json={"username": "ALICE", "pw": "secret"},
+        )
+        self.assertEqual(response.status_code, 409)
+
+        response = self.client.post(
+            "/login",
+            json={"username": "alice", "pw": "secret"},
+        )
+        self.assertEqual(response.status_code, 200)
+        login_token = json.loads(response.data)["token"]
+        response = self.client.get(
+            "/getItems/", headers={"Authorization": "Bearer " + login_token}
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_signup_accepts_non_email_usernames_and_validates_credentials(self):
+        response = self.client.post(
+            "/signup",
+            json={"username": "plain-name", "pw": "secret"},
+        )
+        self.assertEqual(response.status_code, 201)
+
+        for path, payload, expected_status in (
+            ("/signup", {"username": "", "pw": "secret"}, 400),
+            ("/signup", {"username": "valid-name", "pw": ""}, 400),
+            ("/login", {"username": "test-user", "pw": "wrong"}, 401),
+            ("/login", {"email": "test@example.com", "pw": "correct horse"}, 400),
+        ):
+            response = self.client.post(path, json=payload)
+            self.assertEqual(response.status_code, expected_status)
+
+    def test_existing_email_column_is_migrated_to_username(self):
+        database_path = Path(self.temp_dir.name) / "legacy.db"
+        connection = sqlite3.connect(database_path)
+        try:
+            connection.execute(
+                "CREATE TABLE users ("
+                "id INTEGER PRIMARY KEY, "
+                "email TEXT NOT NULL UNIQUE COLLATE NOCASE, "
+                "password_hash TEXT NOT NULL)"
+            )
+            connection.execute(
+                "INSERT INTO users (email, password_hash) VALUES (?, ?)",
+                ("legacy-name", generate_password_hash("secret")),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        store = ItemStore(database_path)
+        client = create_app(store).test_client()
+        response = client.post(
+            "/login",
+            json={"username": "legacy-name", "pw": "secret"},
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_crud_routes_require_a_valid_bearer_token(self):
+        routes = (
+            ("GET", "/getItems/", None),
+            ("POST", "/putItem/", {"value": "item"}),
+            ("PATCH", "/patchItem/", {"id": 1, "value": "item"}),
+            ("DELETE", "/deleteItem/", {"id": 1}),
+        )
+        for method, path, payload in routes:
+            status, body = self.request(method, path, payload, authenticated=False)
+            self.assertEqual(status, 401)
+            self.assertEqual(json.loads(body), {"error": "Authentication required"})
+
+        response = self.client.get(
+            "/getItems/", headers={"Authorization": "Bearer invalid"}
+        )
+        self.assertEqual(response.status_code, 401)
 
     def test_create_list_update_and_delete(self):
         self.assertEqual(self.request("GET", "/getItems/"), (200, b"[]"))
@@ -98,11 +195,16 @@ class ItemsAPITest(unittest.TestCase):
 
     def test_database_error_uses_app_error_handler(self):
         class FailingStore:
+            def is_auth_token_valid(self, _token_hash):
+                return True
+
             def get_items(self):
                 raise DatabaseError("database unavailable")
 
         client = create_app(FailingStore()).test_client()
-        response = client.get("/getItems/")
+        response = client.get(
+            "/getItems/", headers={"Authorization": "Bearer valid"}
+        )
         self.assertEqual(response.status_code, 500)
         self.assertEqual(
             json.loads(response.data),

@@ -2,6 +2,18 @@
 Super barebones CRUD webserver.
 See api.yml for API.
 
+## Authentication
+
+Create an account with `POST /signup` or obtain a token with `POST /login`,
+using JSON bodies such as `{"username":"your-name","pw":"your-password"}`.
+Both endpoints return a bearer token that expires after 24 hours. Include it
+with every CRUD request:
+
+```http
+Authorization: Bearer <token>
+```
+
+Passwords are stored as hashes, and only the token hash is persisted.
 
 
 # Dev Deploy
