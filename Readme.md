@@ -4,7 +4,7 @@ See api.yml for API.
 
 
 
-# Deploy
+# Dev Deploy
 In linux:
 
 One-time setup:
@@ -22,10 +22,10 @@ python -m gunicorn --bind 127.0.0.1:8000 server:app
 ```
 
 
-# Docker
+# Docker Deploy
 
 ```shell
-docker build -t basic-python-webserver .
+docker build -f deployment/Dockerfile -t basic-python-webserver .
 docker run --name basic-python-webserver --rm -p 8080:80 -v basic-python-webserver-data:/data basic-python-webserver
 ```
 

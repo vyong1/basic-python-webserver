@@ -19,8 +19,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 # configs
-COPY nginx.conf /etc/nginx/nginx.conf
-COPY supervisord.conf /etc/supervisord.conf
+COPY deployment/nginx.conf /etc/nginx/nginx.conf
+COPY deployment/supervisord.conf /etc/supervisord.conf
 
 # gunicorn "module:variable" entry point. Change to match your app.
 ENV APP_MODULE=server:app
