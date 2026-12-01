@@ -1,9 +1,7 @@
 import json
 import os
 from pathlib import Path
-
 from flask import Flask, Response, current_app, render_template_string, request
-
 from sqlitedb import DatabaseError, ItemStore
 
 MAX_REQUEST_SIZE = 1024 * 1024
@@ -72,9 +70,7 @@ def create_app(store):
     @app.get("/")
     @app.get("/index.html")
     def index():
-        template = Path(__file__).with_name("index.html").read_text(
-            encoding="utf-8"
-        )
+        template = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
         return render_template_string(
             template, backend_port=request.environ["SERVER_PORT"]
         )
@@ -100,9 +96,7 @@ def create_app(store):
 
     @app.patch("/patchItem/")
     def patch_item():
-        item, error = validate_item_json(
-            request.get_json(silent=True), require_id=True
-        )
+        item, error = validate_item_json(request.get_json(silent=True), require_id=True)
         if error is not None:
             return error
 
